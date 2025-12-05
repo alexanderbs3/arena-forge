@@ -1,0 +1,35 @@
+server:
+  port: 8080
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        - id: matchmaking-ws
+          uri: ws://matchmaking-service:8081
+          predicates:
+            - Path=/ws/**
+          filters:
+            - StripPrefix=1
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 100
+                redis-rate-limiter.burstCapacity: 200
+                key-resolver: '#{@ipKeyResolver}'
+
+        - id: leaderboard-sse
+          uri: http://leaderboard-service:8084
+          predicates:
+            - Path=/leaderboard/**
+          filters:
+            - StripPrefix=1
+
+  redis:
+    host: redis
+    port: 6379
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

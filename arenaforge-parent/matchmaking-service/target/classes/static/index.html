@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>ArenaForge - MVP Funcionando!</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+    <style>
+        canvas { border: 2px solid #000; background: #222; }
+        body { text-align: center; font-family: Arial; background: #111; color: white; }
+    </style>
+</head>
+<body>
+    <h1>ArenaForge - Multiplayer em Tempo Real</h1>
+    <canvas id="game" width="800" height="600"></canvas>
+    <p>Use WASD para mover • Abra em duas abas = dois jogadores!</p>
+
+    <script>
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const players = {};
+        const playerId = Math.random().toString(36).substr(2, 9);
+        let x = 400, y = 300;
+
+        const socket = new SockJS('http://localhost:8080/ws');
+        const stomp = Stomp.over(socket);
+        stomp.connect({}, () => {
+            stomp.subscribe('/topic/positions', msg => {
+                const data = JSON.parse(msg.body);
+                players[data.playerId] = { x: data.x, y: data.y, color: data.color || '#00ff00' };
+                draw();
+            });
+        });
+
+        function sendPosition() {
+            stomp.send('/app/move', {}, JSON.stringify({ playerId, x, y }));
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, 800, 600);
+            Object.keys(players).forEach(id => {
+                ctx.fillStyle = players[id].color;
+                ctx.fillRect(players[id].x - 20, players[id].y - 20, 40, 40);
+                ctx.fillStyle = 'white';
+                ctx.fillText(id.substr(0,5), players[id].x - 15, players[id].y - 25);
+            });
+        }
+
+        document.addEventListener('keydown', e => {
+            const speed = 10;
+            if (e.key === 'w') y -= speed;
+            if (e.key === 's') y += speed;
+            if (e.key === 'a') x -= speed;
+            if (e.key === 'd') x += speed;
+            sendPosition();
+        });
+
+        // Primeira posição
+        sendPosition();
+        setInterval(sendPosition, 50); // 20 ticks por segundo
+    </script>
+</body>
+</html>

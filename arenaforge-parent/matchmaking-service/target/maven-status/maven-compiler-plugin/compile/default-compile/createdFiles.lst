@@ -1,0 +1,3 @@
+com/arenaforge/matchmaking/handler/GameHandler.class
+com/arenaforge/matchmaking/config/WebSocketConfig.class
+com/arenaforge/matchmaking/MatchmakingServiceApplication.class
