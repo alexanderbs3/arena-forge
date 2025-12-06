@@ -1,62 +1,87 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>ArenaForge - MVP Funcionando!</title>
+    <title>ArenaForge - BATALHA AUTORITATIVA</title>
+    <meta charset="utf-8">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
     <style>
-        canvas { border: 2px solid #000; background: #222; }
-        body { text-align: center; font-family: Arial; background: #111; color: white; }
+        body { margin:0; background:#000; color:gold; font-family:Arial; overflow:hidden; }
+        canvas { display:block; margin:0 auto; border:4px solid gold; image-rendering:pixelated; }
+        #ui { position:absolute; top:10px; left:10px; background:rgba(0,0,0,0.8); padding:15px; border-radius:10px; border:2px solid gold; }
+        h1 { margin:0 0 10px 0; text-align:center; font-size:24px; }
+        #leaderboard { font-size:18px; line-height:1.4; }
+        #status { font-size:20px; margin-top:10px; }
     </style>
 </head>
 <body>
-    <h1>ArenaForge - Multiplayer em Tempo Real</h1>
-    <canvas id="game" width="800" height="600"></canvas>
-    <p>Use WASD para mover • Abra em duas abas = dois jogadores!</p>
 
-    <script>
-        const canvas = document.getElementById('game');
-        const ctx = canvas.getContext('2d');
-        const players = {};
-        const playerId = Math.random().toString(36).substr(2, 9);
-        let x = 400, y = 300;
+<canvas id="game" width="1200" height="700"></canvas>
 
-        const socket = new SockJS('http://localhost:8080/ws');
-        const stomp = Stomp.over(socket);
-        stomp.connect({}, () => {
-            stomp.subscribe('/topic/positions', msg => {
-                const data = JSON.parse(msg.body);
-                players[data.playerId] = { x: data.x, y: data.y, color: data.color || '#00ff00' };
-                draw();
-            });
+<div id="ui">
+    <h1>ARENAFORGE</h1>
+    <div>WASD = mover • Colisão = dano • Morre = respawn em 5s</div>
+    <div id="status">Vida: 100 | Kills: 0</div>
+    <div style="margin-top:15px;"><strong>LEADERBOARD</strong></div>
+    <div id="leaderboard">Carregando...</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const playerId = "PLAYER_" + Math.random().toString(36).substr(2, 6);
+    let localX = 600, localY = 350;
+    let serverX = localX, serverY = localY;
+    let life = 100;
+    let kills = 0;
+
+    const socket = new SockJS('http://localhost:8080/ws');
+    const stomp = Stomp.over(socket);
+
+    stomp.connect({}, () => {
+        console.log("Conectado ao servidor!");
+
+        stomp.subscribe('/topic/positions', msg => {
+            const state = JSON.parse(msg.body);
+            const players = state.players || {};
+            const killsMap = state.kills || {};
+
+            // Atualiza meu estado do servidor
+            if (players[playerId]) {
+                const me = players[playerId];
+                serverX = me.x; serverY = me.y;
+                life = me.life;
+                kills = killsMap[playerId] || 0;
+                localX = serverX; localY = serverY; // Reconciliação
+            }
+
+            // Atualiza leaderboard
+            const sorted = Object.keys(killsMap)
+                .sort((a,b) => (killsMap[b]||0) - (killsMap[a]||0))
+                .slice(0, 10);
+            document.getElementById('leaderboard').innerHTML = sorted
+                .map(p => `${p}: ${killsMap[p]} kills`)
+                .join('<br>') || "Nenhum kill ainda";
+
+            // Atualiza UI
+            document.getElementById('status').innerHTML =
+                `Vida: ${life} | Kills: ${kills}`;
+
+            draw(players);
         });
+    });
 
-        function sendPosition() {
-            stomp.send('/app/move', {}, JSON.stringify({ playerId, x, y }));
+    function send() {
+        if (life > 0) {
+            stomp.send('/app/move', {}, JSON.stringify({
+                playerId, x: localX, y: localY
+            }));
         }
+    }
 
-        function draw() {
-            ctx.clearRect(0, 0, 800, 600);
-            Object.keys(players).forEach(id => {
-                ctx.fillStyle = players[id].color;
-                ctx.fillRect(players[id].x - 20, players[id].y - 20, 40, 40);
-                ctx.fillStyle = 'white';
-                ctx.fillText(id.substr(0,5), players[id].x - 15, players[id].y - 25);
-            });
-        }
-
-        document.addEventListener('keydown', e => {
-            const speed = 10;
-            if (e.key === 'w') y -= speed;
-            if (e.key === 's') y += speed;
-            if (e.key === 'a') x -= speed;
-            if (e.key === 'd') x += speed;
-            sendPosition();
-        });
-
-        // Primeira posição
-        sendPosition();
-        setInterval(sendPosition, 50); // 20 ticks por segundo
-    </script>
-</body>
-</html>
+    function draw(players) {
+        ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 1200, 700);
+        Object.keys(players).forEach(id => {
+            const p = players[id];
+            const isMe = id === playerId;
+            const isDead

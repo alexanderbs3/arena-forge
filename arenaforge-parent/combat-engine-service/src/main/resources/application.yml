@@ -1,0 +1,8 @@
+server:
+  port: 8082
+
+spring:
+  kafka:
+    bootstrap-servers: kafka:9092
+    streams:
+      application-id: combat-engine-v1
